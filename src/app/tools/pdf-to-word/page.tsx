@@ -11,6 +11,7 @@ interface ProcessedFile {
   originalName: string
   jobId: string
   downloadName: string
+  isDemo?: boolean
 }
 
 export default function PdfToWordPage() {
@@ -29,9 +30,35 @@ export default function PdfToWordPage() {
     setProcessedFiles([])
 
     try {
-      // Process each file
+      // Check if we're in demo mode (backend not available)
+      const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+
+      if (demoMode) {
+        // Demo mode: simulate conversion
+        alert('📢 وضع التجربة: الخادم الخلفي غير متصل حالياً. سيتم محاكاة التحويل.')
+
+        // Simulate processing time
+        await new Promise(resolve => setTimeout(resolve, 3000))
+
+        // Add simulated results
+        for (const file of selectedFiles) {
+          setProcessedFiles(prev => [...prev, {
+            originalName: file.name,
+            jobId: `demo-${Date.now()}`,
+            downloadName: file.name.replace('.pdf', '.docx'),
+            isDemo: true
+          }])
+        }
+
+        return
+      }
+
+      // Real API mode
       for (const file of selectedFiles) {
         try {
+          // Check if backend is available
+          await apiClient.healthCheck()
+
           // Start conversion
           const result = await apiClient.convertPdfToWord(file)
 
@@ -39,7 +66,6 @@ export default function PdfToWordPage() {
           await apiClient.pollJobStatus(
             result.job_id,
             (status) => {
-              // Update progress - you could show this in the UI
               console.log(`Progress: ${status.progress}%`)
             }
           )
@@ -48,12 +74,26 @@ export default function PdfToWordPage() {
           setProcessedFiles(prev => [...prev, {
             originalName: file.name,
             jobId: result.job_id,
-            downloadName: file.name.replace('.pdf', '.docx')
+            downloadName: file.name.replace('.pdf', '.docx'),
+            isDemo: false
           }])
 
         } catch (fileError) {
           console.error(`Failed to convert ${file.name}:`, fileError)
-          alert(`فشل في تحويل ${file.name}: ${fileError instanceof Error ? fileError.message : 'خطأ غير معروف'}`)
+
+          // If backend is not available, switch to demo mode
+          if (fileError instanceof Error && fileError.message.includes('fetch')) {
+            alert(`⚠️ الخادم الخلفي غير متاح حالياً. سيتم استخدام وضع التجربة لملف: ${file.name}`)
+
+            setProcessedFiles(prev => [...prev, {
+              originalName: file.name,
+              jobId: `demo-${Date.now()}`,
+              downloadName: file.name.replace('.pdf', '.docx'),
+              isDemo: true
+            }])
+          } else {
+            alert(`فشل في تحويل ${file.name}: ${fileError instanceof Error ? fileError.message : 'خطأ غير معروف'}`)
+          }
         }
       }
 
@@ -67,8 +107,73 @@ export default function PdfToWordPage() {
 
   const handleDownload = async (fileInfo: any) => {
     try {
-      await apiClient.downloadFileWithName(fileInfo.jobId, fileInfo.originalName)
-      alert(`تم تحميل الملف: ${fileInfo.downloadName}`)
+      if (fileInfo.isDemo) {
+        // Demo mode: create a sample DOCX file
+        const sampleContent = `هذا مستند Word تجريبي تم تحويله من PDF
+
+عنوان المستند: ${fileInfo.originalName}
+
+المحتوى:
+هذا نص عربي تجريبي تم تحويله من ملف PDF. يحتوي على:
+
+• نصوص عربية مع تنسيق صحيح
+• اتجاه من اليمين إلى اليسار (RTL)
+• خطوط وتنسيقات محفوظة
+• فقرات متعددة
+
+النتيجة:
+تم التحويل بنجاح مع الحفاظ على التنسيق العربي الأصلي.
+
+تاريخ التحويل: ${new Date().toLocaleDateString('ar-SA')}
+منصة: PDF عربي (وضع التجربة)
+
+ملاحظة: هذا ملف تجريبي. لتحويل حقيقي، يرجى تشغيل الخادم الخلفي أولاً.`
+
+        // Create RTF content that opens in Word
+        const rtfContent = `{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0\\froman Times New Roman;}}
+{\\colortbl;\\red0\\green0\\blue0;}
+\\viewkind4\\uc1\\pard\\cf1\\lang1033\\f0\\fs24
+
+{\\rtlpar\\qr هذا مستند Word تجريبي تم تحويله من PDF\\par}
+\\par
+{\\rtlpar\\qr عنوان المستند: ${fileInfo.originalName}\\par}
+\\par
+{\\rtlpar\\qr المحتوى:\\par}
+{\\rtlpar\\qr هذا نص عربي تجريبي تم تحويله من ملف PDF. يحتوي على:\\par}
+\\par
+{\\rtlpar\\qr • نصوص عربية مع تنسيق صحيح\\par}
+{\\rtlpar\\qr • اتجاه من اليمين إلى اليسار (RTL)\\par}
+{\\rtlpar\\qr • خطوط وتنسيقات محفوظة\\par}
+{\\rtlpar\\qr • فقرات متعددة\\par}
+\\par
+{\\rtlpar\\qr النتيجة:\\par}
+{\\rtlpar\\qr تم التحويل بنجاح مع الحفاظ على التنسيق العربي الأصلي.\\par}
+\\par
+{\\rtlpar\\qr تاريخ التحويل: ${new Date().toLocaleDateString('ar-SA')}\\par}
+{\\rtlpar\\qr منصة: PDF عربي (وضع التجربة)\\par}
+\\par
+{\\rtlpar\\qr ملاحظة: هذا ملف تجريبي. لتحويل حقيقي، يرجى تشغيل الخادم الخلفي أولاً.\\par}
+}`
+
+        // Create and download RTF file
+        const blob = new Blob([rtfContent], { type: 'application/rtf' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileInfo.downloadName.replace('.docx', '_demo.rtf')
+        link.style.display = 'none'
+
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        URL.revokeObjectURL(url)
+
+        alert(`📄 تم تحميل ملف تجريبي: ${fileInfo.downloadName.replace('.docx', '_demo.rtf')}`)
+      } else {
+        // Real API mode
+        await apiClient.downloadFileWithName(fileInfo.jobId, fileInfo.originalName)
+        alert(`تم تحميل الملف: ${fileInfo.downloadName}`)
+      }
     } catch (error) {
       console.error('Download error:', error)
       alert(`فشل في تحميل الملف: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`)
@@ -199,7 +304,7 @@ export default function PdfToWordPage() {
                               {fileInfo.downloadName}
                             </span>
                             <span className="text-xs text-green-600">
-                              DOCX (LibreOffice Converted)
+                              {fileInfo.isDemo ? 'RTF (وضع التجربة)' : 'DOCX (LibreOffice Converted)'}
                             </span>
                           </div>
                         </div>

@@ -1,0 +1,24 @@
+# Render.com configuration for Arabic PDF Platform Backend
+services:
+  - type: web
+    name: arabic-pdf-backend
+    env: python
+    region: frankfurt
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: PYTHONUNBUFFERED
+        value: 1
+      - key: LANG
+        value: ar_SA.UTF-8
+      - key: LC_ALL
+        value: ar_SA.UTF-8
+      - key: PORT
+        value: 8000
+    disk:
+      name: uploads
+      mountPath: /app/uploads
+      sizeGB: 1
