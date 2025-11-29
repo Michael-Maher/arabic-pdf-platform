@@ -3,7 +3,7 @@
 echo "🚀 Uploading Arabic PDF Platform to GitHub..."
 
 # Replace 'yourusername' with your actual GitHub username
-GITHUB_USERNAME="yourusername"  # CHANGE THIS!
+GITHUB_USERNAME="Michael-Maher"
 
 echo "⚠️  Please update GITHUB_USERNAME in this script first!"
 echo "   Edit github_upload.sh and replace 'yourusername' with your GitHub username"
