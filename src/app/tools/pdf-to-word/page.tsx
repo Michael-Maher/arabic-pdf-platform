@@ -1,0 +1,265 @@
+'use client'
+
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import FileUpload from '@/components/FileUpload'
+import { Download, FileText, ArrowRight } from 'lucide-react'
+import { apiClient } from '@/lib/api'
+
+interface ProcessedFile {
+  originalName: string
+  jobId: string
+  downloadName: string
+}
+
+export default function PdfToWordPage() {
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [processedFiles, setProcessedFiles] = useState<ProcessedFile[]>([])
+
+  const handleFilesSelected = (files: File[]) => {
+    setSelectedFiles(files)
+  }
+
+  const handleConvert = async () => {
+    if (selectedFiles.length === 0) return
+
+    setIsProcessing(true)
+    setProcessedFiles([])
+
+    try {
+      // Process each file
+      for (const file of selectedFiles) {
+        try {
+          // Start conversion
+          const result = await apiClient.convertPdfToWord(file)
+
+          // Poll for completion
+          await apiClient.pollJobStatus(
+            result.job_id,
+            (status) => {
+              // Update progress - you could show this in the UI
+              console.log(`Progress: ${status.progress}%`)
+            }
+          )
+
+          // Add to processed files list
+          setProcessedFiles(prev => [...prev, {
+            originalName: file.name,
+            jobId: result.job_id,
+            downloadName: file.name.replace('.pdf', '.docx')
+          }])
+
+        } catch (fileError) {
+          console.error(`Failed to convert ${file.name}:`, fileError)
+          alert(`فشل في تحويل ${file.name}: ${fileError instanceof Error ? fileError.message : 'خطأ غير معروف'}`)
+        }
+      }
+
+    } catch (error) {
+      console.error('Conversion error:', error)
+      alert(`خطأ في التحويل: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`)
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const handleDownload = async (fileInfo: any) => {
+    try {
+      await apiClient.downloadFileWithName(fileInfo.jobId, fileInfo.originalName)
+      alert(`تم تحميل الملف: ${fileInfo.downloadName}`)
+    } catch (error) {
+      console.error('Download error:', error)
+      alert(`فشل في تحميل الملف: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-12">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="text-center mb-12">
+          <div className="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mx-auto mb-4">
+            <FileText className="w-8 h-8 text-white" />
+          </div>
+          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+            PDF إلى Word
+          </h1>
+          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
+            حول ملفات PDF إلى مستندات Word قابلة للتحرير مع الحفاظ على تنسيق النص العربي وخصائص RTL
+          </p>
+        </div>
+
+        {/* Features */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+          <Card>
+            <CardHeader className="text-center">
+              <CardTitle className="text-lg">الحفاظ على التنسيق</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CardDescription className="text-center">
+                يحافظ على تنسيق النص العربي والخطوط والتباعد
+              </CardDescription>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="text-center">
+              <CardTitle className="text-lg">دقة عالية</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CardDescription className="text-center">
+                تحويل دقيق للنصوص العربية مع إصلاح التشكيل
+              </CardDescription>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="text-center">
+              <CardTitle className="text-lg">سريع وآمن</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CardDescription className="text-center">
+                معالجة سريعة مع حماية كاملة لخصوصية ملفاتك
+              </CardDescription>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Main Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Upload Section */}
+          <div>
+            <Card>
+              <CardHeader>
+                <CardTitle>1. ارفع ملفات PDF</CardTitle>
+                <CardDescription>
+                  اختر الملفات التي تريد تحويلها إلى Word
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FileUpload
+                  accept={{ 'application/pdf': ['.pdf'] }}
+                  onFilesSelected={handleFilesSelected}
+                  maxFiles={5}
+                  disabled={isProcessing}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Process Button */}
+            {selectedFiles.length > 0 && (
+              <div className="mt-6 text-center">
+                <Button
+                  size="lg"
+                  onClick={handleConvert}
+                  disabled={isProcessing}
+                  className="w-full lg:w-auto"
+                >
+                  {isProcessing ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      جاري التحويل...
+                    </>
+                  ) : (
+                    <>
+                      ابدأ التحويل
+                      <ArrowRight className="mr-2 h-4 w-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Results Section */}
+          <div>
+            <Card>
+              <CardHeader>
+                <CardTitle>2. تحميل الملفات المحولة</CardTitle>
+                <CardDescription>
+                  تحميل مستندات Word جاهزة للتحرير
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {processedFiles.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500">
+                    <FileText className="w-12 h-12 mx-auto mb-4 opacity-30" />
+                    <p>ستظهر الملفات المحولة هنا</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {processedFiles.map((fileInfo, index) => (
+                      <div key={index} className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
+                        <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                          <FileText className="w-5 h-5 text-green-600" />
+                          <div>
+                            <span className="text-sm font-medium text-green-800 block">
+                              {fileInfo.downloadName}
+                            </span>
+                            <span className="text-xs text-green-600">
+                              DOCX (LibreOffice Converted)
+                            </span>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => handleDownload(fileInfo)}
+                          className="bg-green-600 hover:bg-green-700"
+                        >
+                          <Download className="w-4 h-4 mr-1" />
+                          تحميل DOCX
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* How it Works */}
+        <div className="mt-16">
+          <h2 className="text-3xl font-bold text-center text-gray-900 mb-8">
+            كيف يعمل؟
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="text-center">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-blue-600 font-bold">1</span>
+              </div>
+              <h3 className="font-semibold mb-2">ارفع الملف</h3>
+              <p className="text-sm text-gray-600">اختر ملف PDF الذي تريد تحويله</p>
+            </div>
+
+            <div className="text-center">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-blue-600 font-bold">2</span>
+              </div>
+              <h3 className="font-semibold mb-2">المعالجة</h3>
+              <p className="text-sm text-gray-600">تحليل النص العربي وإصلاح التنسيق</p>
+            </div>
+
+            <div className="text-center">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-blue-600 font-bold">3</span>
+              </div>
+              <h3 className="font-semibold mb-2">التحويل</h3>
+              <p className="text-sm text-gray-600">تحويل إلى Word مع الحفاظ على الجودة</p>
+            </div>
+
+            <div className="text-center">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-blue-600 font-bold">4</span>
+              </div>
+              <h3 className="font-semibold mb-2">التحميل</h3>
+              <p className="text-sm text-gray-600">تحميل مستند Word جاهز للتحرير</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
